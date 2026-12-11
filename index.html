@@ -239,6 +239,8 @@ select:focus,input:focus{border-color:var(--blue)}
   <div class="tabs no-print">
     <button class="tab active" data-tab="dashboard">📊 대시보드</button>
     <button class="tab" data-tab="student">👤 학생 성적 조회</button>
+    <button class="tab" data-tab="rank">🏆 등급 순위</button>
+    <button class="tab" data-tab="manage">🎯 관리 대상</button>
   </div>
 
   <div id="view"></div>
@@ -275,7 +277,7 @@ select:focus,input:focus{border-color:var(--blue)}
     <h3>📝 정기고사 성적 → 가등급 계산</h3>
     <p><b>학교 성적일람표(등급 포함)</b> 엑셀 파일(1~10반 등 여러 개)을 한꺼번에 선택하면<br>
        파일에 들어 있는 <b>5등급제 등급을 그대로</b> 읽어 새 학기로 추가합니다.<br>
-       <span style="font-size:12px;color:var(--txt3)">(나이스 전과목 성적 일람표 1개를 올리면 기존 방식인 Z점수 추정으로 계산합니다)</span></p>
+       <span style="font-size:12px;color:var(--txt3)">(나이스 전과목 성적 일람표 1개를 올리면 전교생 석차로 등급을 추정합니다)</span></p>
     <div class="upload-zone" id="examDropZone">
       <div class="icon">📊</div>
       <p>성적일람표 엑셀 파일 선택 (여러 개 가능)</p>
@@ -286,7 +288,7 @@ select:focus,input:focus{border-color:var(--blue)}
     <label>학기 이름 (예: 2학년 1학기 1차)</label>
     <input type="text" id="examSemName" placeholder="예: 2학년 1학기 1차 정기고사" style="width:100%">
     <div style="margin-top:14px;background:#F7F9FD;border:1px solid var(--line);border-radius:10px;padding:12px 14px">
-      <div style="font-size:12px;font-weight:700;color:var(--txt2);margin-bottom:8px">📐 Z점수 추정 시 가등급 기준 (5등급제) · 성적일람표 등급 파일에는 적용되지 않음</div>
+      <div style="font-size:12px;font-weight:700;color:var(--txt2);margin-bottom:8px">📐 석차 추정 시 가등급 기준 (5등급제) · 성적일람표 등급 파일에는 적용되지 않음</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;font-size:12px">
         <span style="background:#63BE7B;padding:3px 10px;border-radius:6px;font-weight:700">1등급 ≤ 상위 10%</span>
         <span style="background:#A8D07E;padding:3px 10px;border-radius:6px;font-weight:700">2등급 ≤ 상위 34%</span>
@@ -373,7 +375,7 @@ const state={
   distChartType:'line',  // 등급 분포도 차트: 'line' | 'bar'
   printExcludeSubjCharts:false, // 인쇄 시 '학기별 과목 그래프' 제외
   printExcludeComboChart:false, // 인쇄 시 '교과조합 추이 차트' 제외
-  grade9Source:'daejin', // 9등급 환산 기준: 'daejin' | 'wooseong'
+  grade9Source:'combined', // 9등급 환산 기준: 'combined'(3개 지역 종합) | 'gyeonggi' | 'busan' | 'gwangju' | 'daejin' | 'wooseong'
 };
 
 // ─── 5등급제 ↔ 9등급제 환산 자료 ────────────────────────────
@@ -412,6 +414,42 @@ const WOOSEONG_TABLE=(()=>{
   return inv;
 })();
 
+// ─── 지역 교육청·진학협의회 자료 (5등급제 등급평균 → 9등급 환산 평균) ─────────
+// 모두 2학년 1학기까지 누적 기준 · 참고용 추정치
+// 경기: 경기진협 협력교 106개교 26,511명 (국영수사과 단순평균, 3개 학기 누적, 2026학년도 2학년)
+const GYEONGGI_TABLE=[[1.00,1.24],[1.05,1.24],[1.10,1.39],[1.15,1.51],[1.20,1.60],[1.25,1.70],[1.30,1.80],[1.333,1.90],
+  [1.50,2.20],[1.667,2.49],[1.833,2.77],[2.00,3.11],[2.167,3.37],[2.333,3.63],[2.50,3.90],[2.667,4.15],[2.833,4.41],
+  [3.00,4.72],[3.167,4.98],[3.333,5.20],[3.50,5.43],[3.667,5.68],[3.833,5.90],[4.00,6.21],[4.167,6.46],[4.333,6.69],
+  [4.50,6.93],[4.667,7.19],[4.833,7.51],[5.00,8.97]];
+// 부산: 부산시교육청 98개교 15,978명 (전과목 학점 반영, 고2 1학기까지 누적) · 1.00은 누적비 0.68% 행 기준
+const BUSAN_TABLE=[[1.00,1.28],[1.04,1.38],[1.08,1.47],[1.16,1.68],[1.24,1.87],[1.33,2.07],[1.42,2.25],[1.50,2.39],
+  [1.66,2.66],[1.83,2.98],[2.00,3.30],[2.16,3.58],[2.33,3.87],[2.50,4.18],[2.66,4.45],[2.83,4.72],[3.00,5.03],
+  [3.16,5.30],[3.33,5.58],[3.50,5.87],[3.66,6.12],[3.83,6.40],[4.00,6.71],[4.16,6.99],[4.33,7.28],[4.50,7.54],
+  [4.66,7.80],[4.83,8.12],[5.00,9.00]];
+// 광주: 광주시교육청 51개교 10,800명 (전과목 학점 반영, 고1 과정 2개 학기) · 9등급은 2025학년도 졸업생 · 4.60까지만 존재
+const GWANGJU_TABLE=[[1.00,1.51],[1.15,1.78],[1.30,2.10],[1.45,2.38],[1.60,2.63],[1.75,2.89],[1.90,3.16],[2.05,3.45],
+  [2.20,3.73],[2.35,3.97],[2.50,4.18],[2.65,4.42],[2.80,4.66],[2.95,4.95],[3.10,5.22],[3.25,5.44],[3.40,5.68],
+  [3.55,5.92],[3.70,6.15],[3.85,6.38],[4.00,6.59],[4.15,6.87],[4.30,7.12],[4.45,7.44],[4.60,7.73]];
+// 종합 가중치: 학생 수 비율(경기 49.7% · 부산 30.0% · 광주 20.3%)에 맞춘 50/30/20
+const REGION_W={gyeonggi:0.5,busan:0.3,gwangju:0.2};
+const REGION_LABEL={gyeonggi:'경기',busan:'부산',gwangju:'광주'};
+function regionValue(key,g5){
+  if(key==='gwangju'&&g5>GWANGJU_TABLE[GWANGJU_TABLE.length-1][0]+1e-9) return null; // 4.60 초과는 자료 없음
+  const t=key==='gyeonggi'?GYEONGGI_TABLE:key==='busan'?BUSAN_TABLE:GWANGJU_TABLE;
+  return interpTable(t,g5);
+}
+// 3개 지역 종합: 광주는 1.00→1.50 구간에서 비중을 0→20%로 서서히 올림(광주는 2학기 누적 자료라 상위권이 실제보다 높게 나옴)
+function combinedGrade9(g5){
+  const vals={};
+  ['gyeonggi','busan','gwangju'].forEach(k=>{const v=regionValue(k,g5);if(v!=null)vals[k]=v;});
+  const w={gyeonggi:REGION_W.gyeonggi,busan:REGION_W.busan,gwangju:REGION_W.gwangju};
+  w.gwangju*=Math.max(0,Math.min(1,(g5-1.0)/0.5));
+  let sw=0,sv=0;
+  Object.keys(vals).forEach(k=>{sw+=w[k];sv+=w[k]*vals[k];});
+  const arr=Object.values(vals);
+  return{v:sv/sw,vals,min:Math.min(...arr),max:Math.max(...arr)};
+}
+
 function interpTable(table,x){
   if(x==null||isNaN(x)) return null;
   if(x<=table[0][0]) return table[0][1];
@@ -427,14 +465,31 @@ function interpTable(table,x){
 }
 function toGrade9(g5){
   if(g5==null) return null;
-  const table=state.grade9Source==='wooseong'?WOOSEONG_TABLE:DAEJIN_TABLE;
-  return interpTable(table,g5);
+  const src=state.grade9Source;
+  if(src==='wooseong') return interpTable(WOOSEONG_TABLE,g5);
+  if(src==='daejin') return interpTable(DAEJIN_TABLE,g5);
+  if(src==='gyeonggi'||src==='busan'||src==='gwangju') return regionValue(src,g5);
+  return combinedGrade9(g5).v;   // 'combined'
 }
+const G9_SRC_LABEL={
+  combined:'3개 지역 종합(경기 50% · 부산 30% · 광주 20%)',
+  gyeonggi:'경기진협 협력교 자료(106개교 26,511명, 국영수사과 단순평균)',
+  busan:'부산시교육청 자료(98개교 15,978명, 전과목 학점 반영)',
+  gwangju:'광주시교육청 자료(51개교 10,800명, 2개 학기 기준, 4.60까지만 존재)',
+  daejin:'대진대학교 연구자료(2025, 전국 23개교 고3 6,087명)',
+  wooseong:'김태중 선생님 자료(2025 대입 70%컷 역산)',
+};
 function g9Tag(g5){
   const v=toGrade9(g5);
   if(v==null) return '';
-  const srcLabel=state.grade9Source==='wooseong'?'김태중 선생님 자료(2025 대입 70%컷 역산)':'대진대학교 연구자료(2025, 전국 23개교 고3 6,087명)';
-  return`<span class="g9est" title="9등급 환산 추정치 · ${srcLabel} 기준">↳${v.toFixed(2)}</span>`;
+  let extra='';
+  if(state.grade9Source==='combined'){
+    const c=combinedGrade9(g5);
+    extra=' · '+['gyeonggi','busan','gwangju'].filter(k=>c.vals[k]!=null)
+      .map(k=>`${REGION_LABEL[k]} ${c.vals[k].toFixed(2)}`).join(' / ')
+      +` (범위 ${c.min.toFixed(2)}~${c.max.toFixed(2)})`;
+  }
+  return`<span class="g9est" title="9등급 환산 추정치 · ${G9_SRC_LABEL[state.grade9Source]} 기준${extra}">↳${v.toFixed(2)}</span>`;
 }
 
 // ─── 등급/성취도/원점수 분리 파일 파싱 (반별 블록 반복 구조) ──────
@@ -654,7 +709,7 @@ function parseNaisWorkbook(wb){
       if(!stuMap[r.번호]) stuMap[r.번호]={번호:r.번호,이름:r.이름,반:normClass,records:[]};
       stuMap[r.번호].records.push({교과:r.교과,과목:r.과목,학점:r.학점,
         원점수:r.원점수,과목평균:r.과목평균,성취도:r.성취도,
-        석차등급:r.석차등급,수강자수:r.수강자수});
+        석차등급:r.석차등급,수강자수:r.수강자수,분포:r.분포});
     }
     return [{school,classInfo:normClass,semLabel:null,students:Object.values(stuMap)}];
   }
@@ -668,7 +723,7 @@ function parseNaisWorkbook(wb){
       if(!stuMap[r.번호]) stuMap[r.번호]={번호:r.번호,이름:r.이름,반:normClass,records:[]};
       stuMap[r.번호].records.push({교과:r.교과,과목:r.과목,학점:r.학점,
         원점수:r.원점수,과목평균:r.과목평균,성취도:r.성취도,
-        석차등급:r.석차등급,수강자수:r.수강자수});
+        석차등급:r.석차등급,수강자수:r.수강자수,분포:r.분포});
     }
     const semName=g?`${g}학년 ${s}학기`:`${s}학기`;
     return {school,classInfo:normClass,semLabel:semName,students:Object.values(stuMap)};
@@ -737,30 +792,41 @@ function parseExamWorkbook(wb){
     records.push(rec);
   }
 
-  // 과목별 전교생 기준 가등급 계산
+  // 과목별 전교생 실제 석차 기준 가등급 계산
+  //  · '해당 점수 이상인 학생 수'가 등급컷 인원(수강자 N × 10/34/66/90%, 반올림) 이하이면 그 등급
+  //  · 학교 성적일람표의 실제 등급과 비교하면 약 1% 불일치 (Z점수 정규분포 추정은 약 16% 불일치)
   const subjNames=[...new Set(Object.values(subjects).map(s=>s.name))];
   const gradeMap={};
+  const cutCnt=(n,p)=>Math.floor(n*p+0.5);
   subjNames.forEach(subj=>{
     const scored=records.filter(r=>r.scores[subj]!=null);
     if(scored.length<2){gradeMap[subj]=null;return;}
     const vals=scored.map(r=>r.scores[subj].score);
-    const mean=vals.reduce((a,b)=>a+b,0)/vals.length;
-    const std=Math.sqrt(vals.map(v=>(v-mean)**2).reduce((a,b)=>a+b,0)/vals.length);
-    if(std===0){gradeMap[subj]=null;return;}
-    gradeMap[subj]={mean,std,total:scored.length};
+    gradeMap[subj]={total:scored.length,vals,sorted:[...vals].sort((a,b)=>b-a)};
   });
+  const CUT5=[0,.10,.34,.66,.90,1];
 
   // 학생별 가등급 계산
   records.forEach(r=>{
     Object.entries(r.scores).forEach(([subj,{score,credit}])=>{
       const gm=gradeMap[subj];
       if(!gm){r.scores[subj].grade=null;r.scores[subj].topPct=null;return;}
-      const z=(score-gm.mean)/gm.std;
-      const topPct=round2((1-normCDF(z))*100);
-      r.scores[subj].grade=topPctToGrade5(topPct);
-      r.scores[subj].topPct=topPct;
-      r.scores[subj].rank=Math.round(topPct/100*gm.total)||1;
-      r.scores[subj].total=gm.total;
+      const n=gm.total;
+      let ge=0,gt=0;
+      gm.vals.forEach(v=>{if(v>=score)ge++; if(v>score)gt++;});
+      const rankMin=gt+1;                     // 동점자는 같은 등수(높은 점수 = 낮은 등수)
+      r.scores[subj].grade= ge<=cutCnt(n,0.10)?1: ge<=cutCnt(n,0.34)?2: ge<=cutCnt(n,0.66)?3: ge<=cutCnt(n,0.90)?4:5;
+      r.scores[subj].topPct=round2(rankMin/n*100);
+      r.scores[subj].rank=rankMin;
+      r.scores[subj].total=n;
+      // 한 등급 위로 가기 위한 점수·인원 (윗등급 경계 인원 C번째 점수와의 차이)
+      const g=r.scores[subj].grade;
+      if(g>1){
+        const C=cutCnt(n,CUT5[g-1]);
+        const vC=C>=1?gm.sorted[C-1]:null;
+        r.scores[subj].needPts=vC!=null?Math.max(0.1,round2(vC-score)):null;
+        r.scores[subj].overtake=Math.max(1,ge-C);
+      }
     });
   });
 
@@ -869,6 +935,7 @@ function examToSemester(examData,semName){
       상위퍼센트:info.topPct,
       전교등수:info.rank, 전교수강자:info.total,
       수강자수:info.total,
+      필요점수계산:info.needPts??null, 추월계산:info.overtake??null,
     }));
     return{번호:r.번호,이름:r.이름,반:`${r.반}반`,records:recs};
   });
@@ -898,9 +965,29 @@ function gradeDistrib(recs,field='석차등급',max=9){
 // ─── 렌더링 ──────────────────────────────────────────────────
 const view=document.getElementById('view');
 
+// 이전 버전으로 저장된 등수 기반 가등급 학기에 '필요점수/추월 인원'을 채워 넣음 (학기 전체 점수로 재계산)
+function backfillRank(sem){
+  if(!sem||sem._bf) return; sem._bf=true;
+  const by={};
+  sem.students.forEach(st=>st.records.forEach(r=>{
+    if(r.전교등수!=null&&r.원점수!=null&&r.가등급) (by[r.과목]=by[r.과목]||[]).push(r.원점수);}));
+  Object.keys(by).forEach(k=>by[k]={vals:by[k],sorted:[...by[k]].sort((a,b)=>b-a)});
+  const CUT5=[0,.10,.34,.66,.90,1], cc=(n,p)=>Math.floor(n*p+0.5);
+  sem.students.forEach(st=>st.records.forEach(r=>{
+    if(r.전교등수==null||r.필요점수계산!=null||!r.가등급||r.가등급<=1||r.원점수==null) return;
+    const b=by[r.과목]; if(!b||b.vals.length!==r.전교수강자) return;
+    const n=b.vals.length, C=cc(n,CUT5[r.가등급-1]);
+    let ge=0; b.vals.forEach(v=>{if(v>=r.원점수)ge++;});
+    if(C>=1) r.필요점수계산=Math.max(0.1,round2(b.sorted[C-1]-r.원점수));
+    r.추월계산=Math.max(1,ge-C);
+  }));
+}
 function render(){
+  state.semesters.forEach(backfillRank);
   if(state.tab==='dashboard') renderDashboard();
   else if(state.tab==='student') renderStudent();
+  else if(state.tab==='rank') renderRank();
+  else if(state.tab==='manage') renderManage();
   else if(state.tab==='class') renderClass();
 }
 
@@ -1902,11 +1989,14 @@ function renderStudentDetail(name,stuData,nameMap){
   return`
   <!-- 9등급 환산 기준 -->
   <div class="no-print" style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;background:#FFF8EF;border:1px dashed #E8C896;border-radius:10px;padding:8px 14px;margin:14px 0 0;font-size:12.5px;color:var(--txt2)">
-    <span style="font-weight:700">↳ 9등급 환산 기준 (↳로 표시되는 추정치, 둘 다 참고용 추정치입니다)</span>
+    <span style="font-weight:700">↳ 9등급 환산 기준</span>
     <div class="seg-sm" id="seg-g9">
-      <button data-src="daejin" class="${state.grade9Source==='daejin'?'on':''}">대진대</button>
-      <button data-src="wooseong" class="${state.grade9Source==='wooseong'?'on':''}">김태중샘</button>
+      ${[['combined','3개 지역 종합'],['gyeonggi','경기'],['busan','부산'],['gwangju','광주'],['daejin','대진대'],['wooseong','김태중샘']]
+        .map(([k,l])=>`<button data-src="${k}" class="${state.grade9Source===k?'on':''}">${l}</button>`).join('')}
     </div>
+    <span style="font-size:11.5px;color:var(--txt3);flex-basis:100%">
+      ${esc(G9_SRC_LABEL[state.grade9Source])} · 2학년 1학기까지 3학기 누적 기준 자료이며, ↳ 값은 모두 참고용 추정치입니다. (칸에 마우스를 올리면 지역별 값이 보입니다)
+    </span>
   </div>
 
   <!-- 인쇄 옵션 -->
@@ -1956,6 +2046,8 @@ function renderStudentDetail(name,stuData,nameMap){
     }).join('')}
     </div>
   </div>
+
+  ${renderImprove(stuData)}
 
   <!-- 교과조합 추이 차트 -->
   <div id="sec-combo-chart" class="print-block ${state.printExcludeComboChart?'print-hide':''}" style="margin-top:22px">
@@ -2145,6 +2237,461 @@ document.getElementById('btnMergeDup')?.addEventListener('click',()=>{
   toast('✅ 중복 학기 정리 완료');
 });
 
+// ═══ 등급 향상 가능성 · 관리 대상 ════════════════════════════════
+// 5등급제 등급 구간: 상위 누적 %  (1등급 ~10 / 2등급 ~34 / 3등급 ~66 / 4등급 ~90 / 5등급 ~100)
+const G5_CUT=[0,10,34,66,90,100];
+const cutCount=(n,p)=>Math.floor(n*p/100+0.5);
+
+// "A(11.5) B(16.7) C(20.4)D(30.7) E(20.7)" → {A:11.5,...}
+function parseDist(str){
+  const m={};
+  String(str||'').replace(/([A-E])\s*\(\s*([\d.]+)\s*\)/g,(_,k,v)=>{m[k]=parseFloat(v);return '';});
+  return m;
+}
+// 성취도 분포 → [점수, 상위누적%] 기준점 (내림차순 점수)
+function distAnchors(str){
+  const d=parseDist(str);
+  if(!('A' in d)||!('B' in d)||!('C' in d)) return null;
+  const pts=[[100,0],[90,d.A],[80,d.A+d.B],[70,d.A+d.B+d.C]];
+  if('D' in d) pts.push([60,d.A+d.B+d.C+d.D]);
+  if('D' in d&&'E' in d) pts.push([0,100]);
+  return pts;
+}
+function pctFromScore(anc,s){
+  if(s>=anc[0][0]) return 0;
+  for(let i=0;i<anc.length-1;i++){
+    const [s1,p1]=anc[i],[s2,p2]=anc[i+1];
+    if(s<=s1&&s>=s2) return s1===s2?p1:p1+(p2-p1)*(s1-s)/(s1-s2);
+  }
+  return null;
+}
+function scoreFromPct(anc,p){
+  for(let i=0;i<anc.length-1;i++){
+    const [s1,p1]=anc[i],[s2,p2]=anc[i+1];
+    if(p>=p1&&p<=p2) return p2===p1?s1:s1-(s1-s2)*(p-p1)/(p2-p1);
+  }
+  return null;
+}
+const normSubj=s=>String(s||'').replace(/\s+/g,'');
+const recGrade=r=>r.석차등급||r.가등급||null;
+
+// 한 과목의 "등급 안에서의 위치"와 "다음(상위) 등급까지 거리"
+// kind: 'exact'(일람표 필요점수) | 'rank'(전교 등수 기준) | 'est'(분포비율 보간 추정)
+function posInfo(r){
+  const g=recGrade(r); if(!g) return null;
+  if(g>5) return {grade:g,kind:null,f:null,pts:null,people:null,label:''};   // 5등급제 자료만 위치 계산
+  const lo=G5_CUT[g-1], hi=G5_CUT[g];
+  const out={grade:g,kind:null,f:null,pts:null,people:null,label:''};
+  if(r.석차등급==null&&r.가등급!=null){
+    // ── 가등급 학기 ──
+    if(r.다음등급필요점수!=null){                 // 성적일람표(.xls)
+      out.kind='exact'; out.pts=r.다음등급필요점수; out.people=r.추월필요인원;
+      return out;
+    }
+    if(r.전교등수!=null&&r.전교수강자){             // 전과목 일람표(등수 계산)
+      const n=r.전교수강자, pct=r.전교등수/n*100;
+      out.kind='rank'; out.f=Math.max(0,Math.min(1,(pct-lo)/(hi-lo)));
+      if(g>1){
+        out.people=r.추월계산!=null?r.추월계산:Math.max(1,r.전교등수-cutCount(n,lo));
+        if(r.필요점수계산!=null) out.pts=r.필요점수계산;
+      }
+      return out;
+    }
+    return out;
+  }
+  // ── 확정 학기(NAIS): 성취도 분포비율로 위치 추정 ──
+  const anc=distAnchors(r.분포);
+  if(!anc||r.원점수==null) return out;
+  let raw=pctFromScore(anc,r.원점수);
+  if(raw==null) return out;
+  const pct=Math.max(lo+0.01,Math.min(hi,raw));   // 실제 석차등급 구간 안으로 보정
+  out.kind='est'; out.f=Math.max(0,Math.min(1,(pct-lo)/(hi-lo))); out.rawGrade=topPctToGrade5(raw);
+  if(g>1){
+    const need=scoreFromPct(anc,lo);
+    if(need!=null) out.pts=Math.max(0,Math.ceil((need-r.원점수)*10)/10);
+    if(r.수강자수) out.people=Math.max(1,Math.round((pct-lo)/100*r.수강자수));
+  }
+  return out;
+}
+const MG={semIdx:null,cmpIdx:null,ban:'전체',basis:'전교과',topPct:20,devGap:2,moveGap:1,baseAvg:4,bandThr:25,ptsThr:2,pplThr:5};
+
+// "상승 가능" 판정 (1등급 제외)
+function isNearUp(p){
+  if(!p||p.grade<=1||p.grade>5||!p.kind) return false;
+  if(p.kind==='exact') return p.pts!=null&&p.pts<=MG.ptsThr&&(p.people==null||p.people<=MG.pplThr);
+  return p.f!=null&&p.f<=MG.bandThr/100&&(p.people==null||p.people<=MG.pplThr);
+}
+function posBar(p){
+  if(!p||p.f==null) return '<span class="muted">–</span>';
+  const x=Math.round(p.f*100);
+  const txt=p.f<=0.33?'상단':p.f<=0.66?'중단':'하단';
+  return`<span title="등급 구간 안 위치(왼쪽=상위)" style="display:inline-flex;align-items:center;gap:6px">
+    <span style="position:relative;display:inline-block;width:70px;height:8px;border-radius:4px;background:linear-gradient(90deg,#63BE7B,#FFEB84,#F8696B)">
+      <span style="position:absolute;left:calc(${x}% - 5px);top:-2px;width:10px;height:12px;border-radius:3px;background:#1B2A49;border:1px solid #fff"></span></span>
+    <b style="font-size:11px">${txt}</b></span>`;
+}
+function kindBadge(k){
+  return k==='exact'?'<span style="font-size:10px;background:#E8F5E9;color:#2E7D32;padding:1px 5px;border-radius:4px">정확</span>'
+    :k==='rank'?'<span style="font-size:10px;background:#E8F5E9;color:#2E7D32;padding:1px 5px;border-radius:4px">등수</span>'
+    :k==='est'?'<span style="font-size:10px;background:#FFF3E0;color:#E65100;padding:1px 5px;border-radius:4px">추정</span>':'';
+}
+function targetScore(x){
+  const p=x.pos, sc=x.rec.원점수;
+  if(!p||p.grade<=1||p.pts==null||sc==null) return '<span class="muted">–</span>';
+  const t=Math.min(100,sc+p.pts);
+  return `<b>${p.kind==='exact'?'':'약 '}${+t.toFixed(1)}점</b>`;
+}
+function gapText(p){
+  if(!p||p.grade<=1) return p&&p.grade===1?'<span class="muted">1등급</span>':'<span class="muted">–</span>';
+  const a=[], pre=(p.kind==='est'||p.kind==='rank')?'약 ':'';
+  if(p.pts!=null){
+    if(p.kind==='est'&&p.pts<0.5) a.push('경계 바로 아래');
+    else a.push(pre+'+'+(+p.pts.toFixed(1))+'점');
+  }
+  if(p.people!=null) a.push(pre+p.people+'명');
+  return a.length?a.join(' / '):'<span class="muted">–</span>';
+}
+
+// 학생 한 명(학기 배열) → 최신 학기 기준 과목별 향상 분석
+function improveRows(stuData){
+  if(!stuData.length) return null;
+  const last=stuData[stuData.length-1], prev=stuData.length>1?stuData[stuData.length-2]:null;
+  const prevMap={};
+  if(prev) prev.records.forEach(r=>{const g=recGrade(r);if(g) prevMap[normSubj(r.과목)]=g;});
+  const rows=last.records.filter(r=>recGrade(r)).map(r=>{
+    const p=posInfo(r);
+    const pg=prevMap[normSubj(r.과목)]??null;
+    return{rec:r,pos:p,prevGrade:pg,near:isNearUp(p)};
+  });
+  return{semName:last.semName,prevName:prev?prev.semName:null,rows};
+}
+
+function renderImprove(stuData){
+  const info=improveRows(stuData);
+  if(!info||!info.rows.length) return '';
+  const near=info.rows.filter(x=>x.near);
+  const allRecs=stuData[stuData.length-1].records;
+  const c=calcCombos(allRecs).find(x=>x.key==='전교과');
+  let g9='';
+  if(c&&c.avgGrade){
+    const cg=combinedGrade9(c.avgGrade);
+    g9=`<div style="font-size:12px;color:var(--txt2);margin-top:8px">참고: ${esc(info.semName)} 전교과 평균 ${c.avgGrade.toFixed(2)}등급 → 9등급 환산 <b>${cg.min.toFixed(2)}~${cg.max.toFixed(2)}</b>
+      (종합 ${cg.v.toFixed(2)}) · 환산 자체가 추정이라 과목별 9등급 판정은 하지 않습니다.</div>`;
+  }
+  const body=info.rows.map(x=>{
+    const g=x.pos.grade;
+    let tr='<span class="muted">–</span>';
+    if(x.prevGrade!=null){
+      const d=g-x.prevGrade;
+      tr=`${x.prevGrade}→${g} ${d<0?'<b style="color:#1E8E3E">▲</b>':d>0?'<b style="color:#D93025">▼</b>':'<span class="muted">＝</span>'}`;
+    }
+    return`<tr style="${x.near?'background:#F1FBF3':''}">
+      <td class="subj-name">${esc(x.rec.과목)}${x.near?' <span style="font-size:10px;background:#1E8E3E;color:#fff;padding:1px 6px;border-radius:4px;margin-left:4px">상승 가능</span>':''}</td>
+      <td class="cell-num">${x.rec.원점수??'–'}</td>
+      <td><span class="avg-badge" style="background:${gradeHex(g)}">${g}</span></td>
+      <td>${posBar(x.pos)}</td>
+      <td>${gapText(x.pos)} ${kindBadge(x.pos.kind)}</td>
+      <td class="cell-num">${targetScore(x)}</td>
+      <td class="cell-num">${tr}</td>
+    </tr>`;
+  }).join('');
+  return`<div class="print-block" style="margin-top:22px">
+    <div style="font-weight:800;color:var(--navy);font-size:14px;margin-bottom:4px">🚀 등급 향상 가능성 · ${esc(info.semName)} 기준</div>
+    <div style="font-size:12px;color:var(--txt3);margin-bottom:8px">
+      위치 막대: 왼쪽일수록 해당 등급 안에서 상위(윗등급 경계에 가까움) · "다음 등급까지"는 한 등급 위로 가기 위한 거리(이번 학기 분포 기준)입니다.
+      <b>정확</b>=학교 성적일람표 값, <b>등수</b>=전교 등수 계산, <b>추정</b>=성취도 분포비율을 보간한 추정치(참고용)<br>
+      상승 가능 표시 기준: 추월 ${MG.pplThr}명 이내이면서 (등급 구간 상단 ${MG.bandThr}% 이내, 또는 일람표 기준 필요점수 ${MG.ptsThr}점 이내) — 관리 대상 탭에서 변경 가능</div>
+    <div style="font-size:13px;margin-bottom:8px">${near.length?`<b style="color:#1E8E3E">상승 가능 과목 ${near.length}개</b> — ${near.map(x=>esc(x.rec.과목)).join(', ')}`:'<span class="muted">현재 기준으로 상승 가능권에 해당하는 과목이 없습니다.</span>'}</div>
+    <div class="scroll"><table><thead><tr><th class="subj-name">과목</th><th>원점수</th><th>등급</th><th>등급 내 위치</th><th>다음 등급까지</th><th>목표 점수</th><th>${info.prevName?'직전 학기 대비':'추세'}</th></tr></thead>
+    <tbody>${body}</tbody></table></div>${g9}
+    <div style="font-size:11px;color:var(--txt3);margin-top:6px">※ 다음 시험의 실제 등급은 다른 학생들의 점수에 따라 달라지므로, 위 수치는 경계 학생을 가려내기 위한 참고용입니다.</div>
+  </div>`;
+}
+
+// ══ 관리 대상 탭 ═══════════════════════════════════════════════
+function banKey(b){const m=String(b||'').match(/(\d+)/);return m?m[1]+'반':(b||'전체');}
+function manageAnalysis(){
+  const sems=state.semesters;
+  if(MG.semIdx==null||MG.semIdx>=sems.length) MG.semIdx=sems.length-1;
+  if(MG.cmpIdx!=null&&MG.cmpIdx>=0&&(MG.cmpIdx>=sems.length||MG.cmpIdx===MG.semIdx)) MG.cmpIdx=null;
+  if(MG.cmpIdx==null) MG.cmpIdx=MG.semIdx>0?MG.semIdx-1:-1;   // -1 = 비교 안 함
+  const cur=sems[MG.semIdx], cmp=MG.cmpIdx>=0?sems[MG.cmpIdx]:null;
+  const key=s=>banKey(s.반)+'_'+s.번호;
+  const cmpMap={}; if(cmp) cmp.students.forEach(s=>cmpMap[key(s)]=s);
+  const catOf=r=>getEduCat(r.과목);
+  const list=cur.students.map(s=>{
+    const recs=s.records.filter(r=>recGrade(r));
+    const combos=calcCombos(recs);
+    const avgBasis=(combos.find(c=>c.key===MG.basis)||{}).avgGrade;
+    const avg국영수=(combos.find(c=>c.key==='국영수')||{}).avgGrade;
+    // 영역별 평균
+    const cats={};
+    recs.forEach(r=>{const c=catOf(r);if(!['국어','수학','영어','사회','과학'].includes(c)) return;
+      (cats[c]=cats[c]||[]).push({g:recGrade(r),cr:r.학점||1});});
+    const catAvg={};
+    Object.entries(cats).forEach(([c,a])=>{catAvg[c]=a.reduce((x,y)=>x+y.g*y.cr,0)/a.reduce((x,y)=>x+y.cr,0);});
+    const cv=Object.entries(catAvg).sort((a,b)=>a[1]-b[1]);
+    const dev=cv.length>=2?{best:cv[0],worst:cv[cv.length-1],gap:cv[cv.length-1][1]-cv[0][1]}:null;
+    // 직전 학기 대비
+    let move=null;
+    const ps=cmpMap[key(s)];
+    if(ps){const pa=(calcCombos(ps.records.filter(r=>recGrade(r))).find(c=>c.key===MG.basis)||{}).avgGrade;
+      if(pa&&avgBasis) move={prev:pa,diff:avgBasis-pa};}
+    // 상승 가능 과목
+    const near=recs.map(r=>({r,p:posInfo(r)})).filter(x=>isNearUp(x.p));
+    return{ban:banKey(s.반),번호:s.번호,이름:s.이름,avgBasis,avg국영수,dev,move,near,tags:[]};
+  });
+  // 상위권: 전체 기준 순위
+  const ranked=list.filter(x=>x.avgBasis!=null).sort((a,b)=>a.avgBasis-b.avgBasis);
+  const topN=Math.max(1,Math.ceil(ranked.length*MG.topPct/100));
+  const topCut=ranked.length?ranked[Math.min(topN,ranked.length)-1].avgBasis:null;
+  list.forEach(x=>{
+    x.rankPos=x.avgBasis!=null?ranked.filter(y=>y.avgBasis<x.avgBasis).length+1:null;
+    if(x.avgBasis!=null&&topCut!=null&&x.avgBasis<=topCut) x.tags.push('상위권');
+    if(x.dev&&x.dev.gap>=MG.devGap) x.tags.push('영역 편차');
+    if(x.move&&x.move.diff>=MG.moveGap) x.tags.push('하락');
+    if(x.move&&x.move.diff<=-MG.moveGap) x.tags.push('상승');
+    if(x.avg국영수!=null&&x.avg국영수>=MG.baseAvg) x.tags.push('기초');
+    if(x.near.length) x.tags.push('상승 가능');
+  });
+  return{cur,cmp,list,total:ranked.length,topN};
+}
+const TAG_STYLE={'상위권':['#E3F2FD','#1565C0'],'영역 편차':['#F3E5F5','#7030A0'],'하락':['#FDECEA','#C62828'],'상승':['#E8F5E9','#2E7D32'],'기초':['#FFF3E0','#E65100'],'상승 가능':['#E0F7F1','#00796B']};
+const tagChip=t=>`<span style="display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:10px;margin:1px 3px 1px 0;background:${TAG_STYLE[t][0]};color:${TAG_STYLE[t][1]}">${t}</span>`;
+
+function renderManage(){
+  const sems=state.semesters;
+  if(!sems.length){view.innerHTML='<div class="card" style="margin-top:20px"><p class="hint">성적 파일을 먼저 업로드해 주세요.</p></div>';return;}
+  const A=manageAnalysis();
+  const bans=[...new Set(A.list.map(x=>x.ban))].sort((a,b)=>parseInt(a)-parseInt(b));
+  if(MG.ban!=='전체'&&!bans.includes(MG.ban)) MG.ban='전체';
+  const shown=A.list.filter(x=>MG.ban==='전체'||x.ban===MG.ban).sort((a,b)=>parseInt(a.ban)-parseInt(b.ban)||(+a.번호||0)-(+b.번호||0));
+  const cnt=t=>shown.filter(x=>x.tags.includes(t)).length;
+  const sel=(id,opts,val)=>`<select id="${id}">${opts.map(o=>`<option value="${esc(o[0])}" ${String(o[0])===String(val)?'selected':''}>${esc(o[1])}</option>`).join('')}</select>`;
+  const num=(id,val,step)=>`<input id="${id}" type="number" step="${step||1}" value="${val}" style="width:70px">`;
+  const lab=t=>`<div style="font-size:11px;font-weight:700;color:var(--txt3);margin-bottom:4px">${t}</div>`;
+  const semOpts=sems.map((s,i)=>[i,s.name]);
+  const tiles=['상위권','상승 가능','영역 편차','하락','상승','기초'].map(t=>
+    `<div style="flex:1;min-width:110px;background:${TAG_STYLE[t][0]};border-radius:12px;padding:12px 14px">
+      <div style="font-size:12px;font-weight:700;color:${TAG_STYLE[t][1]}">${t}</div>
+      <div style="font-size:24px;font-weight:800;color:${TAG_STYLE[t][1]}">${cnt(t)}<span style="font-size:13px">명</span></div></div>`).join('');
+  const reason=(x,t)=>{
+    if(t==='상위권') return `${MG.basis} ${x.avgBasis.toFixed(2)}등급 · ${x.rankPos}위/${A.total}명`;
+    if(t==='영역 편차') return `${x.dev.best[0]} ${x.dev.best[1].toFixed(1)} ↔ ${x.dev.worst[0]} ${x.dev.worst[1].toFixed(1)} (차이 ${x.dev.gap.toFixed(1)})`;
+    if(t==='하락'||t==='상승') return `${x.move.prev.toFixed(2)} → ${x.avgBasis.toFixed(2)} (${x.move.diff>0?'+':''}${x.move.diff.toFixed(2)})`;
+    if(t==='기초') return `국영수 평균 ${x.avg국영수.toFixed(2)}등급`;
+    if(t==='상승 가능') return x.near.map(n=>`${n.r.과목}(${n.p.grade}등급 · ${gapText(n.p)} ${kindBadge(n.p.kind)})`).join(', ');
+    return '';
+  };
+  const detail=['상위권','상승 가능','영역 편차','하락','상승','기초'].map(t=>{
+    const rows=shown.filter(x=>x.tags.includes(t));
+    return`<div class="card" style="margin:0;min-width:0">
+      <div style="font-weight:800;color:${TAG_STYLE[t][1]};margin-bottom:8px">${tagChip(t)} ${rows.length}명</div>
+      ${rows.length?`<div class="scroll" style="max-height:320px;overflow-y:auto"><table><thead><tr><th>반·번호·이름</th><th>근거</th></tr></thead><tbody>${rows.map(x=>
+        `<tr><td style="white-space:nowrap"><a href="#" class="go-stu" data-ban="${esc(x.ban)}" data-num="${x.번호}" data-name="${esc(x.이름)}" style="color:var(--blue);font-weight:700">${esc(x.ban)} ${x.번호}번 ${esc(x.이름)}</a></td><td style="font-size:12px">${reason(x,t)}</td></tr>`).join('')}</tbody></table></div>`
+        :'<span class="muted">해당 학생 없음</span>'}
+    </div>`;}).join('');
+  const overview=shown.map(x=>`<tr>
+      <td style="white-space:nowrap"><a href="#" class="go-stu" data-ban="${esc(x.ban)}" data-num="${x.번호}" data-name="${esc(x.이름)}" style="color:var(--blue);font-weight:700">${esc(x.ban)} ${x.번호}번 ${esc(x.이름)}</a></td>
+      <td class="cell-num">${x.avgBasis!=null?`<span class="avg-badge" style="background:${gradeHex(x.avgBasis)}">${x.avgBasis.toFixed(2)}</span>`:'–'}</td>
+      <td class="cell-num">${x.move?(x.move.diff>0?'+':'')+x.move.diff.toFixed(2):'–'}</td>
+      <td>${x.tags.map(tagChip).join('')||'<span class="muted">–</span>'}</td></tr>`).join('');
+  view.innerHTML=`
+  <div class="card" style="margin-top:20px">
+    <div style="font-weight:800;color:var(--navy);font-size:15px;margin-bottom:4px">🎯 관리 대상 한눈에 보기</div>
+    <div style="font-size:12px;color:var(--txt3);margin-bottom:12px">기준 학기 ${esc(A.cur.name)}${A.cmp?` · 비교 학기 ${esc(A.cmp.name)}`:''} · 평가 대상 ${A.total}명(업로드된 모든 반 기준 순위)</div>
+    <div class="pick" style="gap:14px;align-items:flex-end;flex-wrap:wrap;margin-bottom:14px">
+      <div>${lab('반')}${sel('mg-ban',[['전체','전체'],...bans.map(b=>[b,b])],MG.ban)}</div>
+      <div>${lab('기준 학기')}${sel('mg-sem',semOpts,MG.semIdx)}</div>
+      <div>${lab('비교 학기')}${sel('mg-cmp',[['','없음'],...semOpts.filter(o=>o[0]!==MG.semIdx)],(MG.cmpIdx>=0?MG.cmpIdx:''))}</div>
+      <div>${lab('평균 기준')}${sel('mg-basis',[['전교과','전교과'],['국영수사과','국영수사과']],MG.basis)}</div>
+      <div>${lab('상위권 상위 %')}${num('mg-top',MG.topPct)}</div>
+      <div>${lab('영역 편차 ≥ 등급')}${num('mg-dev',MG.devGap,0.5)}</div>
+      <div>${lab('하락·상승 ≥ 등급')}${num('mg-move',MG.moveGap,0.1)}</div>
+      <div>${lab('기초 국영수 평균 ≥')}${num('mg-base',MG.baseAvg,0.5)}</div>
+      <div>${lab('상승 가능: 구간 상단 %')}${num('mg-band',MG.bandThr)}</div>
+      <div>${lab('상승 가능: 필요점수 ≤')}${num('mg-pts',MG.ptsThr,0.5)}</div>
+      <div>${lab('상승 가능: 추월 인원 ≤')}${num('mg-ppl',MG.pplThr)}</div>
+    </div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">${tiles}</div>
+    <div class="scroll" style="max-height:480px;overflow-y:auto"><table><thead><tr><th style="position:sticky;top:0;background:#fff;z-index:1">반·번호·이름</th><th style="position:sticky;top:0;background:#fff;z-index:1">${MG.basis} 평균</th><th style="position:sticky;top:0;background:#fff;z-index:1">직전 대비</th><th style="position:sticky;top:0;background:#fff;z-index:1">분류</th></tr></thead><tbody>${overview}</tbody></table></div>
+    <div style="font-size:11px;color:var(--txt3);margin-top:8px">※ 이름을 누르면 학생 성적 조회로 이동합니다. '상승 가능'은 정확/등수/추정(성취도 분포비율 보간) 값을 모두 사용하며 추정치는 참고용입니다. 내신은 백분위가 없어 '경계' 분류는 두지 않았습니다.</div>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:14px;margin-top:14px;align-items:start">${detail}</div>`;
+  const bind=(id,fn)=>{const e=document.getElementById(id);if(e) e.onchange=()=>{fn(e);renderManage();};};
+  bind('mg-ban',e=>MG.ban=e.value);
+  bind('mg-sem',e=>{MG.semIdx=+e.value;MG.cmpIdx=null;});
+  bind('mg-cmp',e=>MG.cmpIdx=e.value===''?-1:+e.value);
+  bind('mg-basis',e=>MG.basis=e.value);
+  bind('mg-top',e=>MG.topPct=Math.max(1,+e.value||20));
+  bind('mg-dev',e=>MG.devGap=+e.value||2);
+  bind('mg-move',e=>MG.moveGap=+e.value||1);
+  bind('mg-base',e=>MG.baseAvg=+e.value||4);
+  bind('mg-band',e=>MG.bandThr=Math.max(1,Math.min(100,+e.value||25)));
+  bind('mg-pts',e=>MG.ptsThr=+e.value||2);
+  bind('mg-ppl',e=>MG.pplThr=Math.max(1,+e.value||5));
+  view.querySelectorAll('.go-stu').forEach(a=>a.onclick=ev=>{
+    ev.preventDefault();
+    state.selBan=a.dataset.ban;
+    state.selStudent=`${a.dataset.ban} ${a.dataset.num}번 ${a.dataset.name}`.trim();
+    state.tab='student';
+    document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.tab==='student'));
+    render();
+  });
+}
+
+// ═══ 등급 순위 탭 ═══════════════════════════════════════════════
+const RK={sem:null,ban:'전체',basis:'combo:전교과',min:'',max:'',top:'',q:'',dir:'asc'};
+const RK_CATS=['국어','수학','영어','사회','과학'];
+const rkKey=s=>banKey(s.반)+'_'+s.번호;
+function rkWavg(recs,pick){
+  let n=0,d=0;
+  recs.forEach(r=>{const g=recGrade(r);if(!g||(pick&&!pick(r)))return;const c=r.학점||1;n+=g*c;d+=c;});
+  return d?Math.round(n/d*100)/100:null;
+}
+function rkValue(recs,basis){
+  if(!recs||!recs.length) return null;
+  if(basis.startsWith('combo:')){
+    const c=calcCombos(recs).find(x=>x.key===basis.slice(6));return c?c.avgGrade:null;
+  }
+  const nm=basis.slice(5);
+  return rkWavg(recs,r=>normSubj(r.과목)===nm);
+}
+function rkScore(recs,basis){
+  if(!basis.startsWith('subj:')) return null;
+  const nm=basis.slice(5);const a=recs.filter(r=>normSubj(r.과목)===nm&&r.원점수!=null);
+  if(!a.length) return null;
+  return Math.round(a.reduce((s,r)=>s+r.원점수*(r.학점||1),0)/a.reduce((s,r)=>s+(r.학점||1),0)*10)/10;
+}
+// 경쟁 순위(동점은 같은 순위, 다음 순위는 건너뜀): 값이 작을수록(좋은 등급) 앞
+function rkRankOf(list,get){
+  const vals=list.map(x=>Math.round(get(x)*100));
+  return list.map((x,i)=>1+vals.filter(v=>v<vals[i]).length);
+}
+function rankAnalysis(){
+  const sems=state.semesters;
+  if(RK.sem==null||(RK.sem!=='all'&&RK.sem>=sems.length)) RK.sem=sems.length-1;
+  const all=RK.sem==='all';
+  const cur=all?null:sems[RK.sem], prev=(!all&&RK.sem>0)?sems[RK.sem-1]:null;
+  const by={};
+  const add=(s,sem,slot)=>{
+    const k=rkKey(s);const o=by[k]||(by[k]={key:k,ban:banKey(s.반),번호:s.번호,이름:s.이름,recs:[],prev:[]});
+    o.이름=s.이름;(slot==='prev'?o.prev:o.recs).push(...s.records);
+  };
+  if(all) sems.forEach(sm=>sm.students.forEach(s=>add(s,sm,'cur')));
+  else{cur.students.forEach(s=>add(s,cur,'cur'));if(prev)prev.students.forEach(s=>add(s,prev,'prev'));}
+  const rows=Object.values(by).map(o=>{
+    const v=rkValue(o.recs,RK.basis);
+    const cat={};RK_CATS.forEach(c=>{cat[c]=rkWavg(o.recs,r=>getEduCat(r.과목)===c);});
+    const pv=o.prev.length?rkValue(o.prev,RK.basis):null;
+    return{...o,v,cat,pv,score:rkScore(o.recs,RK.basis),cnt:o.recs.filter(r=>recGrade(r)).length};
+  }).filter(o=>o.v!=null);
+  const tot=rkRankOf(rows,x=>x.v);rows.forEach((x,i)=>x.rankAll=tot[i]);
+  const bans=[...new Set(rows.map(x=>x.ban))].sort((a,b)=>parseInt(a)-parseInt(b));
+  bans.forEach(b=>{const g=rows.filter(x=>x.ban===b);const r=rkRankOf(g,x=>x.v);g.forEach((x,i)=>{x.rankBan=r[i];x.nBan=g.length;});});
+  return{rows,bans,all,cur,prev,N:rows.length};
+}
+function rkSubjectOptions(){
+  const sems=state.semesters, set=new Map();
+  const use=RK.sem==='all'?sems:[sems[RK.sem]].filter(Boolean);
+  use.forEach(sm=>sm.students.forEach(s=>s.records.forEach(r=>{
+    if(!recGrade(r)) return;const n=normSubj(r.과목);if(!set.has(n)) set.set(n,{name:r.과목,cat:getEduCat(r.과목)});})));
+  const g={};[...set.entries()].forEach(([k,v])=>{(g[v.cat]=g[v.cat]||[]).push([k,v.name]);});
+  return g;
+}
+function rkFiltered(A){
+  const mn=RK.min===''?null:+RK.min, mx=RK.max===''?null:+RK.max, q=RK.q.trim();
+  let rows=A.rows.filter(x=>(RK.ban==='전체'||x.ban===RK.ban)&&(mn==null||x.v>=mn)&&(mx==null||x.v<=mx)&&(!q||String(x.이름).includes(q)||(x.ban+x.번호+'번').includes(q.replace(/\s/g,''))));
+  const sgn=RK.dir==='asc'?1:-1;
+  rows.sort((a,b)=>sgn*(a.v-b.v)||parseInt(a.ban)-parseInt(b.ban)||(+a.번호||0)-(+b.번호||0));
+  const t=RK.top===''?null:parseInt(RK.top);
+  if(t>0) rows=rows.slice(0,t);
+  return rows;
+}
+function rkTable(A){
+  const rows=rkFiltered(A);
+  const isCombo=RK.basis.startsWith('combo:');
+  const vals=rows.map(x=>x.v);
+  const mean=vals.length?(vals.reduce((a,b)=>a+b,0)/vals.length):null;
+  const tie=x=>A.rows.filter(y=>Math.round(y.v*100)===Math.round(x.v*100)).length>1;
+  const body=rows.map(x=>{
+    const d=x.pv!=null?x.v-x.pv:null;
+    const dtxt=d==null?'<span class="muted">–</span>':(Math.abs(d)<0.005?'<span class="muted">＝</span>':(d<0?`<b style="color:#1E8E3E">▲ ${Math.abs(d).toFixed(2)}</b>`:`<b style="color:#D93025">▼ ${d.toFixed(2)}</b>`));
+    const catCells=isCombo?RK_CATS.map(c=>`<td class="cell-num">${x.cat[c]!=null?`<span class="avg-badge" style="background:${gradeHex(x.cat[c])};font-size:11px">${x.cat[c].toFixed(2)}</span>`:'<span class="muted">–</span>'}</td>`).join(''):`<td class="cell-num">${x.score??'–'}</td>`;
+    const g9=isCombo&&toGrade9(x.v)!=null?`<span class="g9est">↳ ${toGrade9(x.v).toFixed(2)}</span>`:'';
+    return`<tr>
+      <td class="cell-num"><b>${x.rankAll}</b>${tie(x)?'<span class="muted" style="font-size:10px"> 공동</span>':''}<span class="muted" style="font-size:11px"> / ${A.N}</span></td>
+      <td class="cell-num">${x.rankBan}<span class="muted" style="font-size:11px"> / ${x.nBan}</span></td>
+      <td style="white-space:nowrap"><a href="#" class="go-stu" data-ban="${esc(x.ban)}" data-num="${x.번호}" data-name="${esc(x.이름)}" style="color:var(--blue);font-weight:700">${esc(x.ban)} ${x.번호}번 ${esc(x.이름)}</a></td>
+      <td class="cell-num"><span class="avg-badge" style="background:${gradeHex(x.v)}">${x.v.toFixed(2)}</span>${g9}</td>
+      <td class="cell-num">${dtxt}</td>${catCells}</tr>`;
+  }).join('');
+  const head=isCombo?RK_CATS.map(c=>`<th>${c}</th>`).join(''):'<th>원점수</th>';
+  return`<div style="font-size:13px;margin:4px 0 10px">표시 <b>${rows.length}명</b> / 순위 대상 ${A.N}명${mean!=null?` · 표시 인원 평균 <b>${mean.toFixed(2)}</b>등급`:''}</div>
+  <div class="scroll" style="max-height:640px;overflow-y:auto"><table><thead><tr>
+   ${['전체 순위','반 내 순위','반·번호·이름',(RK.basis.startsWith('combo:')?RK.basis.slice(6)+' 평균':'과목 등급'),(A.all?'직전 대비':'직전 학기 대비')].map(h=>`<th style="position:sticky;top:0;background:#fff;z-index:1">${h}</th>`).join('')}
+   ${head.replace(/<th>/g,'<th style="position:sticky;top:0;background:#fff;z-index:1">')}
+  </tr></thead><tbody>${body||'<tr><td colspan="10" class="muted" style="text-align:center;padding:18px">조건에 맞는 학생이 없습니다.</td></tr>'}</tbody></table></div>
+  <div style="font-size:11px;color:var(--txt3);margin-top:8px">※ 같은 평균(소수 둘째 자리)이면 공동 순위로 표시하고 다음 순위는 건너뜁니다. 순위는 업로드된 모든 반을 합쳐 계산하며, "반 내 순위"는 그 반 안에서의 순위입니다. ↳ 숫자는 9등급 환산 참고값입니다.${A.all?' 누적은 반·번호로 학생을 묶으므로, 학기마다 반 편성이 달라졌다면 같은 학생이 따로 집계될 수 있습니다.':''}</div>`;
+}
+function rkExport(A){
+  if(typeof XLSX==='undefined'){return;}
+  const rows=rkFiltered(A),isCombo=RK.basis.startsWith('combo:');
+  const head=['전체 순위','반 내 순위','반','번호','이름','등급(평균)','직전 대비',...(isCombo?RK_CATS.concat(['9등급 환산(참고)']):['원점수'])];
+  const aoa=[head,...rows.map(x=>[x.rankAll,x.rankBan,x.ban,x.번호,x.이름,x.v,x.pv!=null?+(x.v-x.pv).toFixed(2):'',...(isCombo?RK_CATS.map(c=>x.cat[c]??'').concat([toGrade9(x.v)!=null?+toGrade9(x.v).toFixed(2):'']):[x.score??''])])];
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(aoa),'등급순위');
+  XLSX.writeFile(wb,'등급순위.xlsx');
+}
+function bindGoStu(root){
+  root.querySelectorAll('.go-stu').forEach(a=>a.onclick=ev=>{
+    ev.preventDefault();
+    state.selBan=a.dataset.ban;
+    state.selStudent=`${a.dataset.ban} ${a.dataset.num}번 ${a.dataset.name}`.trim();
+    state.tab='student';
+    document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.tab==='student'));
+    render();
+  });
+}
+function renderRank(){
+  const sems=state.semesters;
+  if(!sems.length){view.innerHTML='<div class="card" style="margin-top:20px"><p class="hint">성적 파일을 먼저 업로드해 주세요.</p></div>';return;}
+  const A0=rankAnalysis();
+  if(RK.ban!=='전체'&&!A0.bans.includes(RK.ban)) RK.ban='전체';
+  const lab=t=>`<div style="font-size:11px;font-weight:700;color:var(--txt3);margin-bottom:4px">${t}</div>`;
+  const opt=(v,t,cur)=>`<option value="${esc(v)}" ${String(v)===String(cur)?'selected':''}>${esc(t)}</option>`;
+  const subj=rkSubjectOptions();
+  if(RK.basis.startsWith('subj:')&&!Object.values(subj).some(a=>a.some(x=>'subj:'+x[0]===RK.basis))) RK.basis='combo:전교과';
+  const basisOpts=`<optgroup label="교과 조합 평균">${COMBOS.map(c=>opt('combo:'+c.key,c.label,RK.basis)).join('')}</optgroup>`+
+    Object.entries(subj).map(([cat,a])=>`<optgroup label="과목 · ${esc(cat)}">${a.map(x=>opt('subj:'+x[0],x[1],RK.basis)).join('')}</optgroup>`).join('');
+  const inp=(id,val,ph,w)=>`<input id="${id}" type="number" step="0.1" value="${esc(val)}" placeholder="${ph}" style="width:${w||74}px">`;
+  view.innerHTML=`
+  <div class="card" style="margin-top:20px">
+    <div style="font-weight:800;color:var(--navy);font-size:15px;margin-bottom:4px">🏆 등급 순위</div>
+    <div style="font-size:12px;color:var(--txt3);margin-bottom:12px">학기와 기준을 고르면 업로드된 전체 학생의 등급 순위가 나옵니다. 반이나 등급 범위, 상위 인원 수로 좁혀 볼 수 있습니다.</div>
+    <div class="pick" style="gap:14px;align-items:flex-end;flex-wrap:wrap;margin-bottom:12px">
+      <div>${lab('학기')}<select id="rk-sem">${sems.map((s,i)=>opt(i,s.name,RK.sem)).join('')}${opt('all','누적(전체 학기)',RK.sem)}</select></div>
+      <div>${lab('순위 기준')}<select id="rk-basis">${basisOpts}</select></div>
+      <div>${lab('반')}<select id="rk-ban">${opt('전체','전체',RK.ban)}${A0.bans.map(b=>opt(b,b,RK.ban)).join('')}</select></div>
+      <div>${lab('정렬')}<select id="rk-dir">${opt('asc','좋은 등급 먼저',RK.dir)}${opt('desc','낮은 등급 먼저',RK.dir)}</select></div>
+      <div>${lab('등급 범위')}<span style="display:inline-flex;align-items:center;gap:6px">${inp('rk-min',RK.min,'최소',62)}<span>~</span>${inp('rk-max',RK.max,'최대',62)}</span></div>
+      <div>${lab('상위 N명만')}${inp('rk-top',RK.top,'전체',70)}</div>
+      <div>${lab('이름·번호 검색')}<input id="rk-q" type="text" value="${esc(RK.q)}" placeholder="예: 김 / 3번" style="width:120px"></div>
+      <div><button class="btn-sm" id="rk-xls" style="padding:8px 14px;border:1px solid var(--line);background:#fff;border-radius:9px;font-family:inherit;font-weight:700;cursor:pointer">⬇ 엑셀 저장</button></div>
+    </div>
+    <div id="rk-out"></div>
+  </div>`;
+  const out=document.getElementById('rk-out');
+  const draw=()=>{const A=rankAnalysis();out.innerHTML=rkTable(A);bindGoStu(out);document.getElementById('rk-xls').onclick=()=>rkExport(A);};
+  draw();
+  const re=(id,fn)=>{const e=document.getElementById(id);e.onchange=()=>{fn(e);renderRank();};};
+  re('rk-sem',e=>{RK.sem=e.value==='all'?'all':+e.value;});
+  re('rk-basis',e=>RK.basis=e.value);
+  re('rk-ban',e=>RK.ban=e.value);
+  re('rk-dir',e=>RK.dir=e.value);
+  const live=(id,key)=>{document.getElementById(id).oninput=e=>{RK[key]=e.target.value;draw();};};
+  live('rk-min','min');live('rk-max','max');live('rk-top','top');live('rk-q','q');
+}
+
 // ─── 탭 이벤트 ───────────────────────────────────────────────
 document.querySelectorAll('.tab').forEach(t=>{
   t.addEventListener('click',()=>{
@@ -2314,7 +2861,7 @@ async function handleExamFiles(files){
       out.innerHTML=`<span style="color:#F8696B;font-weight:700">⚠️ 형식이 다른 파일이 섞여 있습니다. 한 가지 형식만 선택해주세요.</span>`;
       pendingExamFiles=[];return;
     }
-    out.innerHTML=`<span style="color:#2E9E5B;font-weight:700">✅ 파싱 완료</span> · ${nIlram?'학교 등급 그대로 사용':'Z점수 추정'} ·
+    out.innerHTML=`<span style="color:#2E9E5B;font-weight:700">✅ 파싱 완료</span> · ${nIlram?'학교 등급 그대로 사용':'전교생 석차로 추정'} ·
        ${stuCnt}명 · ${bans.size}개 반 · ${subj.size}개 과목`;
   }catch(e){
     out.innerHTML=`<span style="color:#F8696B;font-weight:700">⚠️ 파싱 오류: ${esc(e.message)}</span>`;
